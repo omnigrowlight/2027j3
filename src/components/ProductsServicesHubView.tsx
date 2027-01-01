@@ -22,8 +22,9 @@ import { AddItemWizardModal, type AddItemWizardMode } from './AddItemWizardModal
 import { ItemCommerceEditor } from './ItemCommerceEditor';
 import { ProductsCatalogManager, type ProductsCatalogSubTab } from './ProductsCatalogManager';
 import { ProductsServicesWizard } from './wizards/ProductsServicesWizard';
+import { StockControlPanel } from './StockControlPanel';
 
-type HubTab = 'all' | ProductsCatalogSubTab | 'wizard';
+type HubTab = 'all' | ProductsCatalogSubTab | 'wizard' | 'stock';
 
 interface ProductsServicesHubViewProps {
   data: OmniGrowData;
@@ -144,6 +145,7 @@ export const ProductsServicesHubView: React.FC<ProductsServicesHubViewProps> = (
     { id: 'catalog', label: 'Products & price tiers' },
     { id: 'promos', label: promoCount > 0 ? `Promo packages (${promoCount})` : 'Promo packages' },
     { id: 'variants', label: 'Variants & stock' },
+    { id: 'stock', label: 'Stock control' },
     { id: 'import_woo', label: 'CSV & Woo export' },
     { id: 'wizard', label: 'Setup wizard' },
   ];
@@ -248,6 +250,10 @@ export const ProductsServicesHubView: React.FC<ProductsServicesHubViewProps> = (
           onNavigate={onNavigate}
           onNotify={onNotify}
         />
+      ) : tab === 'stock' ? (
+        <div className="bg-white border border-[#E4E7EC] rounded-xl p-5 sm:p-6">
+          <StockControlPanel data={data} onUpdateData={onUpdateData} onNotify={onNotify} />
+        </div>
       ) : tab !== 'all' ? (
         <div className="bg-white border border-[#E4E7EC] rounded-xl p-5 sm:p-6">
           <ProductsCatalogManager

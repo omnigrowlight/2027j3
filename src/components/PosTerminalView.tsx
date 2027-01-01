@@ -52,6 +52,7 @@ import {
 type TerminalMode = 'catalog' | 'open_bookings' | 'custom';
 type CatalogFilter = 'all' | 'service' | 'product' | 'package' | 'membership';
 type TipPreset = 'none' | '5' | '10' | '15' | '20' | 'custom';
+import { stockProblem } from '../utils/inventory';
 
 interface PosTerminalViewProps {
   data: OmniGrowData;
@@ -176,6 +177,21 @@ export const PosTerminalView: React.FC<PosTerminalViewProps> = ({
         : fk === 'product'
         ? `${s.productStock ?? 0} in stock`
         : `${s.durationMinutes} min`;
+      if (s.variantRows?.length && !isBundle) {
+        for (const v of s.variantRows) {
+          if (v.isActive === false) continue;
+          out.push({
+            id: `svc_${s.id}::${v.id}`,
+            kind: 'service',
+            filterGroup: 'product',
+            name: `${s.name} (${v.size})`,
+            price: Math.max(0, Number(v.retailRrp || s.price) || 0),
+            subtitle: `${v.stockCount || 0} in stock`,
+            sku: s.sku,
+          });
+        }
+        continue;
+      }
       out.push({
         id: `svc_${s.id}`,
         kind: 'service',
@@ -538,6 +554,12 @@ export const PosTerminalView: React.FC<PosTerminalViewProps> = ({
     }
     if (paymentMethod === 'cash' && cashShort) {
       setSubmitError(`Cash tendered is short of ${formatMoney(previewTotals.amountDue, currency)}.`);
+      return;
+    }
+
+    const shortage = linkedBookingId ? '' : stockProblem(data, items);
+    if (shortage) {
+      setSubmitError(shortage);
       return;
     }
 

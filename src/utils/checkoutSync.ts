@@ -1,4 +1,5 @@
 import { resolveWorkspaceCurrency } from '../data/countryConfig';
+import { deductSale } from './inventory';
 import { createDefaultBillingEngine } from '../data/enginesConfig';
 import { computeLoyaltyTier, createDefaultRewardsState } from '../data/rewardsConfig';
 import { todayIso, uid } from '../store/storage';
@@ -969,6 +970,11 @@ export function applyIntegratedCheckout(
     const activated = activateMembershipForClient(nextData, client.id, savedBooking);
     nextData = activated.nextData;
     membershipActivated = activated.activatedNow;
+  }
+
+  // 8. Take sold products out of stock. Settling an existing order does not deduct.
+  if (!input.existingBookingId) {
+    nextData = deductSale(nextData, input.items, reference);
   }
 
   return {

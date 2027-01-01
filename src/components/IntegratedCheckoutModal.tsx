@@ -41,6 +41,7 @@ import {
   resolvePromoCodeSync,
   shortTaxLabel,
 } from '../utils/checkoutSync';
+import { stockProblem } from '../utils/inventory';
 
 export interface IntegratedCheckoutModalProps {
   open: boolean;
@@ -486,6 +487,11 @@ export const IntegratedCheckoutModal: React.FC<IntegratedCheckoutModalProps> = (
     }
     if (appliedPromo && promoBelowMinSpend) {
       setSubmitError(`Minimum spend for ${appliedPromo.code} is not met. Remove the code or add items.`);
+      return;
+    }
+    const shortage = initialBooking ? '' : stockProblem(data, items);
+    if (shortage) {
+      setSubmitError(shortage);
       return;
     }
     const { nextData, receipt: committedReceipt } = applyIntegratedCheckout(data, {

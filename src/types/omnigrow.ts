@@ -1489,6 +1489,7 @@ export interface OmniGrowData {
   pmsOps?: PmsOpsState;
   expenseBudgets?: Record<string, number>;
   openingCashBalance?: number;
+  stockMovements?: import('../utils/inventory').StockMovement[];
 }
 
 export type AttendanceStatus = 'present' | 'absent' | 'late' | 'excused';

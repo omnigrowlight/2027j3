@@ -44,6 +44,7 @@ import {
   createStarterPromoBundlePresets,
   parseProductCsv,
 } from '../utils/productCatalog';
+import { changeStock } from '../utils/inventory';
 
 export type ProductsCatalogSubTab = 'catalog' | 'variants' | 'promos' | 'import_woo';
 
@@ -291,40 +292,11 @@ export const ProductsCatalogManager: React.FC<ProductsCatalogManagerProps> = ({
   };
 
   const adjustVariantStock = (productId: string, variantId: string, delta: number) => {
-    onUpdateData((prev) => ({
-      ...prev,
-      services: prev.services.map((p) => {
-        if (p.id !== productId) return p;
-        const rows = (p.variantRows ?? []).map((v) => {
-          if (v.id !== variantId) return v;
-          const nextCount = Math.max(0, (v.stockCount || 0) + delta);
-          const nextStatus: ProductStockStatus =
-            nextCount <= 0 ? 'out_of_stock' : nextCount <= 5 ? 'low_stock' : 'in_stock';
-          return { ...v, stockCount: nextCount, stockStatus: nextStatus };
-        });
-        const totalStock = rows.reduce((s, v) => s + v.stockCount, 0);
-        return {
-          ...p,
-          variantRows: rows,
-          productStock: totalStock,
-          stockStatus:
-            totalStock <= 0 ? 'out_of_stock' : totalStock <= 5 ? 'low_stock' : 'in_stock',
-        };
-      }),
-    }));
+    onUpdateData((prev) => changeStock(prev, productId, variantId, delta, 'adjustment'));
   };
 
   const adjustProductStock = (productId: string, delta: number) => {
-    onUpdateData((prev) => ({
-      ...prev,
-      services: prev.services.map((p) => {
-        if (p.id !== productId) return p;
-        const nextCount = Math.max(0, (p.productStock ?? 0) + delta);
-        const nextStatus: ProductStockStatus =
-          nextCount <= 0 ? 'out_of_stock' : nextCount <= 5 ? 'low_stock' : 'in_stock';
-        return { ...p, productStock: nextCount, stockStatus: nextStatus };
-      }),
-    }));
+    onUpdateData((prev) => changeStock(prev, productId, undefined, delta, 'adjustment'));
   };
 
   const handleAddVariant = (productId: string) => {
