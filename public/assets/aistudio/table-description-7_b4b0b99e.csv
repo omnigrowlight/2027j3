@@ -1,0 +1,8 @@
+﻿Table,Description,Key Fields
+individual,Stores personal details for each person,"individual_id, name, sex, date_of_birth"
+parent,Links individuals to their parents,"parent_id, individual_id, parent_type_id"
+family,Represents nuclear or extended family units,"family_id, family_name, location"
+relationship,Defines relationships between individuals,"relationship_id, individual_id, related_individual_id, relationship_type_id"
+occupation,Captures professional data,"occupation_id, occupation_type_id, title"
+education,Records educational background,"education_id, education_type_id, institution, level"
+health_condition,Tracks health or genetic data,"condition_id, condition_type_id, description"

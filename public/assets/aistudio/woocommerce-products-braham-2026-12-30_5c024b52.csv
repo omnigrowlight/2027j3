@@ -1,0 +1,5 @@
+Type,SKU,Name,Published,Regular price,Categories,Short description,Meta: _omnigrow_webhook
+"virtual","OG-BOOK-DEP","Appointment Booking Deposit","1","200","Deposits","Marks booking depositStatus = paid & credits assigned stylist","POST /api/webhooks/woo/booking-deposit"
+"simple","OG-RETAIL-CARE","Hair & Aftercare Retail Bundle","1","420","Salon Shop","Logs retail product sale under client profile (separate from chair rent)","POST /api/webhooks/woo/order-paid"
+"virtual","OG-CHAIR-RENT","Weekly / Monthly Chair Rent","1","950","Chair Rentals","Logs ChairRentPayment against the independent stylist’s chair label","POST /api/webhooks/woo/chair-rent-paid"
+"virtual","OG-WALLET-TOPUP","OmniGrow Credits (WA / DocuSeal)","1","200","Platform Billing","Credits tenant prepaid wallet or WhatsApp / DocuSeal bundle balance","POST /api/webhooks/woo/credit-topup"
