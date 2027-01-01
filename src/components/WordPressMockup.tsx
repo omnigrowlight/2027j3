@@ -744,7 +744,13 @@ export const WordPressMockup: React.FC<WordPressMockupProps> = ({
                             </div>
                             <button
                               type="button"
-                              onClick={onOpenIntakeForm}
+                              onClick={() => {
+                                // Products open the shop, not the booking form. Sizes are picked there.
+                                const sized = data.services.some((x) => x.id === item.id && x.variantRows?.length);
+                                window.location.hash = `#/checkout/${encodeURIComponent(settings.slug)}${
+                                  sized ? '' : `?item=${encodeURIComponent(item.id)}`
+                                }`;
+                              }}
                               className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-[#D0D5DD] hover:border-[#0F5C4D] text-[#0F172A] cursor-pointer shrink-0"
                             >
                               Add
