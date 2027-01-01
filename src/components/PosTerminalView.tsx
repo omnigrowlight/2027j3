@@ -407,6 +407,15 @@ export const PosTerminalView: React.FC<PosTerminalViewProps> = ({
 
   // Actions
   const addTileToTicket = (tile: (typeof catalogTiles)[number]) => {
+    const inCart = items.find((x) => x.id === tile.id)?.qty ?? 0;
+    const shortage = stockProblem(data, [
+      ...items.filter((x) => x.id !== tile.id),
+      { id: tile.id, kind: tile.kind, name: tile.name, qty: inCart + 1 },
+    ]);
+    if (shortage) {
+      onNotify(shortage);
+      return;
+    }
     setLatestSale(null);
     setSubmitError('');
     setItems((prev) => {
@@ -431,6 +440,16 @@ export const PosTerminalView: React.FC<PosTerminalViewProps> = ({
   };
 
   const updateItemQty = (id: string, delta: number) => {
+    if (delta > 0) {
+      const shortage = stockProblem(
+        data,
+        items.map((it) => (it.id === id ? { ...it, qty: it.qty + delta } : it))
+      );
+      if (shortage) {
+        onNotify(shortage);
+        return;
+      }
+    }
     setItems((prev) =>
       prev
         .map((it) => (it.id === id ? { ...it, qty: it.qty + delta } : it))

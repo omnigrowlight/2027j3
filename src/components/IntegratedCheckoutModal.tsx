@@ -430,6 +430,13 @@ export const IntegratedCheckoutModal: React.FC<IntegratedCheckoutModalProps> = (
   };
 
   const handleAddCatalogItem = (item: IntegratedLineItem) => {
+    const exists = items.some((x) => x.id === item.id && x.kind === item.kind);
+    const proposed = exists
+      ? items.map((x) => (x.id === item.id && x.kind === item.kind ? { ...x, qty: x.qty + 1 } : x))
+      : [...items, item];
+    const shortage = initialBooking ? '' : stockProblem(data, proposed);
+    setSubmitError(shortage);
+    if (shortage) return;
     setItems((prev) => {
       const idx = prev.findIndex((x) => x.id === item.id && x.kind === item.kind);
       if (idx >= 0) {
@@ -457,6 +464,10 @@ export const IntegratedCheckoutModal: React.FC<IntegratedCheckoutModalProps> = (
   };
 
   const handleUpdateQty = (index: number, delta: number) => {
+    const proposed = items.map((it, i) => (i === index ? { ...it, qty: it.qty + delta } : it));
+    const shortage = delta > 0 && !initialBooking ? stockProblem(data, proposed) : '';
+    setSubmitError(shortage);
+    if (shortage) return;
     setItems((prev) =>
       prev
         .map((it, i) => (i === index ? { ...it, qty: Math.min(50, it.qty + delta) } : it))
