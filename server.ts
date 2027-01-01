@@ -2,6 +2,7 @@ import { ensureEnhanceCustomer, enableDkim } from './src/server/enhanceCustomer.
 import { installWordPress, WP_PLUGINS } from './src/server/enhanceWordPress.ts';
 import 'dotenv/config';
 import { initSaasDb, readSaasDb, writeSaasDb } from './src/server/saasDb.ts';
+import { deductOnlineSale, keepOnlineSales, stockProblem } from './src/utils/inventory';
 import {
   createGlAccount,
   deleteSessionFromPg,
@@ -7455,6 +7456,7 @@ async function startServer() {
           lineTotal: Math.round(unitPrice * qty * 100) / 100,
           depositAmount: Math.round(depositAmount * qty * 100) / 100,
           commerce: comm,
+          meta: matchedVariant ? { variantId } : undefined,
         });
         continue;
       }
@@ -7720,6 +7722,17 @@ async function startServer() {
     const pointsDenom = currency === 'UGX' ? 10000 : 100;
     const estimatedPointsEarned =
       pointsPerHundred > 0 ? Math.floor((itemsAfterDiscount / pointsDenom) * pointsPerHundred) : 0;
+
+    const stockLines = resolvedItems.map((i) => ({
+      id: i.meta?.variantId ? `${i.id}::${i.meta.variantId}` : i.id,
+      kind: i.kind,
+      name: i.name,
+      qty: i.qty,
+    }));
+    const outOfStock = stockProblem(ws as any, stockLines);
+    if (outOfStock) {
+      return res.status(409).json({ error: outOfStock });
+    }
 
     const clients = (Array.isArray(ws.clients) ? ws.clients : []) as Record<string, unknown>[];
     const checkoutPhoneKey = phoneMatchKey(normalizedPhone);
@@ -8004,6 +8017,7 @@ async function startServer() {
     });
     ws.clients = clients;
     ws.bookings = bookings;
+    Object.assign(ws, deductOnlineSale(ws as any, stockLines, reference));
     saveSaasStore(store);
 
     return res.status(201).json({
@@ -9750,6 +9764,8 @@ async function startServer() {
         reservations: [...list(nextEngine?.reservations), ...webStays],
       };
     }
+    // Nor may it put back stock that an online order has taken since it was opened.
+    Object.assign(ws, keepOnlineSales(prev as any, ws as any));
     // Nor may it erase a WooCommerce payment recorded since it was opened.
     for (const old of list(prev.bookings)) {
       const paid = list(old.payments).filter((p) => String(p.id).startsWith('woo_'));

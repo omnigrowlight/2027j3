@@ -18,6 +18,7 @@ export interface StockMovement {
   balance: number;
   reason: StockReason;
   note?: string;
+  online?: boolean;
 }
 
 export interface StockRow {
@@ -135,7 +136,7 @@ function demand(data: OmniGrowData, items: SaleLine[]) {
         add(inner.id, v?.id, part.quantity * item.qty);
       }
     } else if (product.variantRows?.length && !variantId) {
-      problems.push(`${product.name} has sizes. Sell it from POS & terminal and pick the size.`);
+      problems.push(`${product.name}: please choose a size.`);
     } else {
       add(product.id, variantId, item.qty);
     }
@@ -157,4 +158,28 @@ export function deductSale(data: OmniGrowData, items: SaleLine[], reference: str
     (acc, l) => changeStock(acc, l.productId, l.variantId, -l.qty, 'sale', reference),
     data
   );
+}
+
+/** Online orders reserve stock as soon as they are placed, paid or not. */
+export function deductOnlineSale(data: OmniGrowData, items: SaleLine[], reference: string): OmniGrowData {
+  const before = new Set((data.stockMovements ?? []).map((m) => m.id));
+  const next = deductSale(data, items, reference);
+  return {
+    ...next,
+    stockMovements: (next.stockMovements ?? []).map((m) => (before.has(m.id) ? m : { ...m, online: true })),
+  };
+}
+
+/** A staff screen opened before an online order must not put that stock back when it saves. */
+export function keepOnlineSales(saved: OmniGrowData, incoming: OmniGrowData): OmniGrowData {
+  const mine = incoming.stockMovements ?? [];
+  const known = new Set(mine.map((m) => m.id));
+  const oldest = mine.length >= MAX_MOVEMENTS ? mine[mine.length - 1].at : '';
+  const missing = (saved.stockMovements ?? []).filter((m) => m.online && !known.has(m.id) && m.at > oldest);
+  return missing.reverse().reduce((acc, m) => {
+    const next = changeStock(acc, m.productId, m.variantId, m.delta, m.reason, m.note);
+    // Keep the original record (and its id) so it is recognised next time.
+    const rest = next === acc ? acc.stockMovements ?? [] : (next.stockMovements ?? []).slice(1);
+    return { ...next, stockMovements: [m, ...rest].slice(0, MAX_MOVEMENTS) };
+  }, incoming);
 }
