@@ -2589,13 +2589,7 @@ async function startServer() {
   await initSaasDb(loadSaasStore);
   const pgNormReady = await initNormalizedPgStore(SAAS_DATA_DIR);
   if (pgNormReady) {
-    const fromNorm = await loadNormalizedSaasStore();
-    if (fromNorm && fromNorm.tenants.length > 0) {
-      writeCachedJsonAtomic(SAAS_STORE_PATH, fromNorm);
-      writeSaasDb(fromNorm);
-    } else {
-      enqueueNormalizedSaasSync(loadSaasStore());
-    }
+    enqueueNormalizedSaasSync(loadSaasStore());
   }
   rebuildAuthIndex(loadSaasStore());
 
