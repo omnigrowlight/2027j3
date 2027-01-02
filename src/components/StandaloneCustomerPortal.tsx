@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { MemberCard } from './MemberCard';
 import {
   ArrowLeft,
   Award,
@@ -438,6 +439,10 @@ export const StandaloneCustomerPortal: React.FC<{
                   </a>
                 </div>
               </section>
+            )}
+
+            {accountTab === 'membership' && session.membership?.memberNumber && (session.membership.status || 'active') === 'active' && (
+              <MemberCard name={session.client.fullName} org={session.businessName} m={session.membership} />
             )}
 
             {(accountTab === 'overview' || accountTab === 'tickets') && (session.tickets?.length ?? 0) > 0 && (

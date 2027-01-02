@@ -8,3 +8,17 @@ coverage/
 !.env.example
 /data/
 
+
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+/data/
+
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+/data/

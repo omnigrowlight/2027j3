@@ -1721,6 +1721,7 @@ export type WorkspaceTab =
   | 'crm'
   | 'attendance'
   | 'intake'
+  | 'events'
   | 'invoices'
   | 'customer_ledger'
   | 'accounting'

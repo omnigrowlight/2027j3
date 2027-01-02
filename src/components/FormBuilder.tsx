@@ -120,7 +120,48 @@ const TEMPLATES: [string, string, string[], FormPurpose, boolean][] = [
   ['Church visitor', 'Welcome, visitor', ['Visit date|date|r', 'How did you hear about us?|text|s', 'May we call you?|checkbox|s', 'Prayer request|textarea|s'], 'enquiry', false],
   ['Property rental', 'Rental enquiry', ['Which property?|text|r', 'Move-in date|date|r', 'Number of occupants|number|r', 'Employment|text', 'Monthly income range|select|s|Under R10 000,R10 000 to R25 000,Over R25 000'], 'enquiry', false],
   ['Blank custom form', 'New form', [], 'custom', false],
+  ['Awards nomination', 'Awards nomination', ['Which award are you nominating for?|select|r|Community service,Innovation,Leadership,Youth achievement','Who do you want to nominate?|text|r','Which country are they from?|text|r','Why should they receive this award?|textarea|r','Your age|select|r|Under 18,18 or older','Parent, guardian or teacher name (if you are under 18)|text','Photo of the nominee (JPG or PNG, only with their permission)|file'], 'enquiry', false],
 ];
+
+function AwardSettings({ form, edit, tenantId, slug }: any) {
+  const [counts, setCounts] = React.useState('');
+  const a = form.awards;
+  const set = (patch: any) => edit({ awards: { ...a, ...patch } });
+  const input = 'block w-full rounded border border-slate-300 px-2 py-1';
+  const showCounts = async () => {
+    const r = await fetch(`/api/forms/${tenantId}/awards/${form.id}/results`, { headers: { Authorization: `Bearer ${getAuthToken()}` } });
+    const body = await r.json().catch(() => ({}));
+    setCounts(r.ok ? body.map((f: any) => `${f.category}: ${f.name}, ${f.votes}`).join('\n') || 'No finalists yet.' : body.error || 'Could not load counts.');
+  };
+  return (
+    <fieldset className="space-y-2 rounded border border-slate-200 p-3 text-sm">
+      <label><input type="checkbox" checked={!!a} onChange={(e) => edit({ awards: e.target.checked ? { map: {} } : undefined })} /> Use this form for awards nominations</label>
+      {a && (
+        <>
+          {[['heading', 'Page heading', 'text'], ['tagline', 'Tagline', 'text'], ['event', 'Event details', 'text'], ['closes', 'Nominations close', 'date'], ['voteOpens', 'Voting opens', 'date'], ['voteCloses', 'Voting closes', 'date']].map(([k, label, type]) => (
+            <label key={k} className="block">{label}<input className={input} type={type} value={a[k] || ''} onChange={(e) => set({ [k]: e.target.value })} /></label>
+          ))}
+          <label className="block">Time zone for these dates
+            <select className={input} value={a.tz || '+02:00'} onChange={(e) => set({ tz: e.target.value })}>
+              {['+00:00', '+01:00', '+02:00', '+03:00'].map((z) => <option key={z} value={z}>UTC{z}</option>)}
+            </select>
+          </label>
+          {[['category', 'Category question'], ['nominee', 'Nominee question'], ['country', 'Country question'], ['age', 'Age question (first option means under age)'], ['guardian', 'Adult\u2019s name question'], ['photo', 'Nominee photo question (a file upload)']].map(([k, label]) => (
+            <label key={k} className="block">{label}
+              <select className={input} value={a.map?.[k] || ''} onChange={(e) => set({ map: { ...a.map, [k]: e.target.value } })}>
+                <option value="">None</option>
+                {form.fields.map((f: any) => <option key={f.id} value={f.id}>{f.label}</option>)}
+              </select>
+            </label>
+          ))}
+          <p className="break-all">Awards page (after publishing): {`${window.location.origin}/#/awards/${slug}/${form.id}`}</p>
+          <button type="button" className="underline" onClick={showCounts}>Show vote counts</button>
+          <pre className="whitespace-pre-wrap">{counts}</pre>
+        </>
+      )}
+    </fieldset>
+  );
+}
 
 const STORAGE_PREFIX = 'omnigrow_local_forms_';
 
@@ -574,7 +615,11 @@ export function FormBuilder({
           if (e.target.value === '') return;
           const t = TEMPLATES[Number(e.target.value)];
           if (!t) return;
-          const f = make(t[1], t[2], t[3], t[4]);
+          const f: any = make(t[1], t[2], t[3], t[4]);
+          if (t[0] === 'Awards nomination') {
+            const [category, nominee, country, , age, guardian, photo] = f.fields.map((x: any) => x.id);
+            f.awards = { map: { category, nominee, country, age, guardian, photo } };
+          }
           setForms([...data.forms, f]);
           setOpenId(f.id);
           setMode('design');
@@ -1377,6 +1422,7 @@ export function FormBuilder({
               </div>
             )}
           </div>
+          <AwardSettings form={form} edit={edit} tenantId={tenantId} slug={data.slug} />
           <label className="block text-sm"><input type="checkbox" checked={!!form.approval} onChange={(e) => edit({ approval: e.target.checked })} /> Replies need approval before activating members, issuing tickets, or adding to CRM</label>
           <label className="block text-sm"><input type="checkbox" checked={form.pipeline} onChange={(e) => edit({ pipeline: e.target.checked })} /> Also add replies to the pipeline</label>
           {isLocal ? (

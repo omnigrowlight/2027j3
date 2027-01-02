@@ -1,6 +1,9 @@
 import { Approvals } from './components/Approvals';
 import { FormsHub } from './components/FormsHub';
 import { PublicForm, TicketPage } from './components/PublicForm';
+import { Awards } from './components/Awards';
+import { EventsModule } from './components/EventsModule';
+import { Ticket as EventsIcon } from 'lucide-react';
 import { PublicMemberDirectory } from './components/PublicMemberDirectory';
 import { DynamicPackagePage } from './components/DynamicPackagePage';
 import { PublicEnquiry } from './components/PublicEnquiry';
@@ -563,8 +566,8 @@ export default function App() {
     const isInternalOnlyTab = activeTab === 'pitch' || activeTab === 'devdocs';
     const roleAllowed = isInternalOnlyTab
       ? isSuper
-      : canSettingsRoleAccessTab(data.settings, role, activeTab);
-    const moduleOn = isInternalOnlyTab ? isSuper : isModuleEnabled(data.settings, activeTab);
+      : canSettingsRoleAccessTab(data.settings, role, activeTab === 'events' ? 'intake' : activeTab);
+    const moduleOn = isInternalOnlyTab ? isSuper : isModuleEnabled(data.settings, activeTab === 'events' ? 'intake' : activeTab);
     const ownerOnlyChecklist = activeTab === 'checklist' && role !== 'owner';
     if (!roleAllowed || !moduleOn || ownerOnlyChecklist) {
       const def = getEffectiveRoleDefinition(data.settings, role);
@@ -1087,6 +1090,10 @@ export default function App() {
     return <PublicKycPortal embedToken={kycEmbedToken} />;
   }
 
+  if (currentHash.startsWith('#/awards/')) {
+    const [, , slug = '', formId = ''] = currentHash.split('?')[0].split('/');
+    return <Awards key={currentHash} slug={slug} formId={formId} />;
+  }
   if (currentHash.startsWith('#/ticket/')) {
     const ticketCode = decodeURIComponent(currentHash.slice('#/ticket/'.length).split('?')[0]);
     return <TicketPage key={ticketCode} code={ticketCode} />;
@@ -1216,7 +1223,12 @@ export default function App() {
         <WordPressMockup
           data={publicSiteData}
           isOwnerPreview={false}
-          onOpenIntakeForm={() => {
+          onOpenIntakeForm={(serviceId?: unknown) => {
+            // A service Book button passes its id; general enquiries still use intake.
+            if (typeof serviceId === 'string') {
+              window.location.hash = `#/checkout/${encodeURIComponent(publicSiteData.settings.slug)}?item=${encodeURIComponent(serviceId)}&name=${encodeURIComponent(publicSiteData.services?.find((x) => x.id === serviceId)?.name ?? '')}`;
+              return;
+            }
             window.location.hash = `#/intake/${publicSiteData.settings.slug}`;
             setSiteSlug(null);
             setSitePreview(false);
@@ -1254,7 +1266,7 @@ export default function App() {
               : undefined
           }
           onExit={() => {
-            window.location.hash = '';
+            window.location.hash = `#/site/${encodeURIComponent(checkoutSlug)}`;
           }}
           onOpenPortal={(slug, code) => {
             const qs = new URLSearchParams({ tenant: slug });
@@ -1376,14 +1388,15 @@ export default function App() {
 
   // SaaS Auth Gate (Super Admin / Tenant Sign-in / Self-serve New Workspace)
   // Visitors send enquiries without signing in.
-  if (publicPreview && !saasUser && !data) {
-    const intakeSlug = currentHash.replace(/^#\/intake\//, '').split('?')[0];
+  // Show the business named in the link, even if a different workspace is open.
+  const intakeSlug = currentHash.replace(/^#\/intake\//, '').split('?')[0];
+  if (publicPreview && intakeSlug && data?.settings.slug.toLowerCase() !== intakeSlug.toLowerCase()) {
     return (
       <PublicEnquiry
         key={intakeSlug}
         slug={intakeSlug}
         onExit={() => {
-          window.location.hash = '';
+          window.location.hash = `#/site/${encodeURIComponent(intakeSlug)}`;
           setPublicPreview(false);
         }}
       />
@@ -1524,7 +1537,7 @@ export default function App() {
           onExitPreview={
             canExitToWorkspace
               ? () => {
-                  window.location.hash = '';
+                  window.location.hash = `#/site/${encodeURIComponent(data.settings.slug)}`;
                   setPublicPreview(false);
                 }
               : undefined
@@ -1666,7 +1679,11 @@ export default function App() {
               },
             }));
           }}
-          onOpenIntakeForm={() => {
+          onOpenIntakeForm={(serviceId?: unknown) => {
+            if (typeof serviceId === 'string') {
+              window.location.hash = `#/checkout/${encodeURIComponent(data.settings.slug)}?item=${encodeURIComponent(serviceId)}&name=${encodeURIComponent(data.services?.find((x) => x.id === serviceId)?.name ?? '')}`;
+              return;
+            }
             window.location.hash = `#/intake/${data.settings.slug}`;
             setSitePreview(false);
             setPublicPreview(true);
@@ -1703,7 +1720,7 @@ export default function App() {
       ...prev,
       settings: { ...prev.settings, activeRole: nextRole },
     }));
-    if (!nextDef.allowedTabs.includes(activeTab) || !isModuleEnabled(data.settings, activeTab)) {
+    if (!nextDef.allowedTabs.includes(activeTab === 'events' ? 'intake' : activeTab) || !isModuleEnabled(data.settings, activeTab === 'events' ? 'intake' : activeTab)) {
       const fallback =
         (isModuleEnabled(data.settings, nextDef.homeTab) ? nextDef.homeTab : null) ??
         nextDef.allowedTabs.find((t) => isModuleEnabled(data.settings, t)) ??
@@ -2000,14 +2017,25 @@ export default function App() {
 
   const isSuperAdmin = saasUser?.role === 'super_admin';
 
-  const navHubs = allHubs
+  const hubsWithEvents = [...allHubs];
+  hubsWithEvents.splice(2, 0, { id: 'events_hub', label: 'Events', icon: EventsIcon, tabs: [{ id: 'events', label: 'Events' }] });
+
+  // One place for events: the sector "Events setup" tab is business settings, so name it that.
+  let eventsBusiness = false;
+  hubsWithEvents.forEach((h, i) => {
+    hubsWithEvents[i] = { ...h, tabs: h.tabs.map((t) => (t.id === 'setup' && /^events/i.test(t.label) ? ((eventsBusiness = true), { ...t, label: 'Business setup' }) : t)) };
+  });
+
+  const navHubs = hubsWithEvents
     .map((hub) => ({
       ...hub,
       tabs: hub.tabs.filter((t) => {
         if (t.id === 'pitch' || t.id === 'devdocs') return isSuperAdmin;
+        // Events are stored as forms, so they follow the forms module and its permissions.
+        const gate = t.id === 'events' ? 'intake' : t.id;
         return (
-          isModuleEnabled(data.settings, t.id) &&
-          canSettingsRoleAccessTab(data.settings, activeRole, t.id)
+          isModuleEnabled(data.settings, gate) &&
+          canSettingsRoleAccessTab(data.settings, activeRole, gate)
         );
       }),
     }))
@@ -2028,7 +2056,8 @@ export default function App() {
   };
 
   const navigate = (tab: WorkspaceTab) => {
-    if (!isModuleEnabled(data.settings, tab)) {
+    const gate: WorkspaceTab = tab === 'events' ? 'intake' : tab;
+    if (!isModuleEnabled(data.settings, gate)) {
       notify('That module is turned off. Enable it under Setup > Workspace modules.');
       setMobileMenuOpen(false);
       return;
@@ -2039,7 +2068,7 @@ export default function App() {
       return;
     }
     const role: StaffRoleKey = data.settings.activeRole ?? 'owner';
-    if (tab !== 'pitch' && tab !== 'devdocs' && !canSettingsRoleAccessTab(data.settings, role, tab)) {
+    if (tab !== 'pitch' && tab !== 'devdocs' && !canSettingsRoleAccessTab(data.settings, role, gate)) {
       const def = getEffectiveRoleDefinition(data.settings, role);
       notify(`${def.label} does not have access to that module. Switch roles to open it.`);
       setMobileMenuOpen(false);
@@ -2481,12 +2510,12 @@ export default function App() {
             </div>
           )}
 
-          {!(isSuperAdmin && (activeTab === 'pitch' || activeTab === 'devdocs')) && !isModuleEnabled(data.settings, activeTab) && (
+          {!(isSuperAdmin && (activeTab === 'pitch' || activeTab === 'devdocs')) && !isModuleEnabled(data.settings, activeTab === 'events' ? 'intake' : activeTab) && (
             <div className="mb-5 p-4 bg-white border border-[#E4E7EC] rounded-xl text-xs text-[#475569]">
               This module is turned off in Setup. Switching you to an active module.
             </div>
           )}
-          {!(isSuperAdmin && (activeTab === 'pitch' || activeTab === 'devdocs')) && !canSettingsRoleAccessTab(data.settings, activeRole, activeTab) && (
+          {!(isSuperAdmin && (activeTab === 'pitch' || activeTab === 'devdocs')) && !canSettingsRoleAccessTab(data.settings, activeRole, activeTab === 'events' ? 'intake' : activeTab) && (
             <div className="mb-5 p-4 bg-white border border-[#E4E7EC] rounded-xl text-xs text-[#475569]">
               This section is hidden for <strong className="text-[#0F172A]">{roleDef.label}</strong>. Switching you to an allowed module.
             </div>
@@ -2512,6 +2541,13 @@ export default function App() {
               }}
             />
           )}
+          {eventsBusiness && (activeTab === 'setup' || activeTab === 'config_wizards') && (
+            <p className="mb-4 text-sm">
+              Events and tickets are managed in one place. These settings cover your business and venue bookings.{' '}
+              <button type="button" className="underline font-semibold" onClick={() => navigate('events')}>Go to Events</button>
+            </p>
+          )}
+          {activeTab === 'events' && <EventsModule tenantId={activeTenant?.id} onEditQuestions={() => navigate('intake')} onOpenPackages={() => openSetupWizard('events')} />}
           {activeTab === 'intake' && (
             <FormsHub
               tenantId={activeTenant?.id}
@@ -2881,7 +2917,7 @@ export default function App() {
               onNavigate={navigate}
               onOpenSitePreview={openSitePreview}
               onOpenPackagesTab={openPackagesTab}
-              onOpenEventsWizard={() => openSetupWizard('events')}
+              onOpenEventsWizard={() => navigate('events')}
               onNotify={notify}
             />
           )}

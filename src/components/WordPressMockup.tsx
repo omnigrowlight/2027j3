@@ -37,7 +37,7 @@ interface WordPressMockupProps {
   /** True only when viewed inside the owner's workspace preview. Public shared links keep this false. */
   isOwnerPreview?: boolean;
   onSelectTheme?: (themeId: string) => void;
-  onOpenIntakeForm: () => void;
+  onOpenIntakeForm: (serviceId?: string) => void;
   onOpenPortal?: (kind: 'parent' | 'client' | 'customer' | 'stylist') => void;
   onExit: () => void;
 }
@@ -304,7 +304,7 @@ export const WordPressMockup: React.FC<WordPressMockupProps> = ({
             </span>
             <button
               type="button"
-              onClick={onOpenIntakeForm}
+              onClick={() => onOpenIntakeForm()}
               className="px-3 py-1.5 text-xs font-semibold text-white rounded-lg cursor-pointer whitespace-nowrap"
               style={{ backgroundColor: theme.accentHex }}
             >
@@ -331,7 +331,7 @@ export const WordPressMockup: React.FC<WordPressMockupProps> = ({
                 key={day.date}
                 type="button"
                 disabled={unavailable}
-                onClick={onOpenIntakeForm}
+                onClick={() => onOpenIntakeForm()}
                 title={tooltip}
                 className={`rounded-lg border px-2 py-2.5 text-center transition-colors ${
                   day.isClosed
@@ -473,7 +473,7 @@ export const WordPressMockup: React.FC<WordPressMockupProps> = ({
 
             <button
               type="button"
-              onClick={onOpenIntakeForm}
+              onClick={() => onOpenIntakeForm()}
               className="px-3 py-1.5 rounded-md font-semibold text-white cursor-pointer shrink-0"
               style={{ backgroundColor: theme.accentHex }}
             >
@@ -561,7 +561,7 @@ export const WordPressMockup: React.FC<WordPressMockupProps> = ({
               )}
               <button
                 type="button"
-                onClick={onOpenIntakeForm}
+                onClick={() => onOpenIntakeForm()}
                 className="px-4 py-2 text-xs font-semibold text-white rounded-lg cursor-pointer whitespace-nowrap"
                 style={{ backgroundColor: theme.accentHex }}
               >
@@ -626,7 +626,7 @@ export const WordPressMockup: React.FC<WordPressMockupProps> = ({
                     <div className="flex flex-wrap items-center gap-3 pt-1">
                       <button
                         type="button"
-                        onClick={onOpenIntakeForm}
+                        onClick={() => onOpenIntakeForm()}
                         className="px-5 py-3 text-sm font-semibold text-white rounded-lg inline-flex items-center gap-2 cursor-pointer"
                         style={{ backgroundColor: theme.accentHex }}
                       >
@@ -677,7 +677,7 @@ export const WordPressMockup: React.FC<WordPressMockupProps> = ({
                       {isSchool ? 'Fees & programmes' : isStay ? 'Rooms & rates' : 'Services & prices'}
                     </h2>
                     <p className="text-xs text-[#64748B] mt-1">
-                      Choose a service to see open times and confirm your booking.
+                      {isSchool ? 'Choose a service to see open times and confirm your booking.' : 'Buy a service here, or use Book now to fill in the booking form.'}
                     </p>
                   </div>
                   <div className="divide-y divide-[#E4E7EC] border border-[#E4E7EC] rounded-xl overflow-hidden bg-white">
@@ -715,11 +715,11 @@ export const WordPressMockup: React.FC<WordPressMockupProps> = ({
                               </span>
                               <button
                                 type="button"
-                                onClick={onOpenIntakeForm}
+                                onClick={() => onOpenIntakeForm(isSchool ? undefined : svc.id)}
                                 className="px-3.5 py-2 text-xs font-semibold text-white rounded-lg cursor-pointer"
                                 style={{ backgroundColor: theme.accentHex }}
                               >
-                                Book
+                                {isSchool ? 'Book' : 'Buy'}
                               </button>
                             </div>
                           </div>
@@ -811,7 +811,7 @@ export const WordPressMockup: React.FC<WordPressMockupProps> = ({
                             )}
                             <button
                               type="button"
-                              onClick={onOpenIntakeForm}
+                              onClick={() => onOpenIntakeForm()}
                               className="text-xs font-semibold cursor-pointer inline-flex items-center gap-1"
                               style={{ color: theme.accentHex }}
                             >
@@ -924,7 +924,7 @@ export const WordPressMockup: React.FC<WordPressMockupProps> = ({
                         <div className="flex flex-wrap items-center gap-3 pt-2">
                           <button
                             type="button"
-                            onClick={onOpenIntakeForm}
+                            onClick={() => onOpenIntakeForm()}
                             className="px-5 py-3 text-sm font-semibold text-white rounded-lg inline-flex items-center gap-2 cursor-pointer"
                             style={{ backgroundColor: theme.accentHex }}
                           >
@@ -1083,7 +1083,7 @@ export const WordPressMockup: React.FC<WordPressMockupProps> = ({
                       <div className="pt-2 flex flex-wrap justify-center gap-3">
                         <button
                           type="button"
-                          onClick={onOpenIntakeForm}
+                          onClick={() => onOpenIntakeForm()}
                           className="px-6 py-3 text-sm font-semibold text-white rounded-lg cursor-pointer"
                           style={{ backgroundColor: theme.accentHex }}
                         >
@@ -1231,11 +1231,11 @@ export const WordPressMockup: React.FC<WordPressMockupProps> = ({
                               </span>
                               <button
                                 type="button"
-                                onClick={onOpenIntakeForm}
+                                onClick={() => onOpenIntakeForm(isSchool ? undefined : svc.id)}
                                 className="px-3.5 py-2 text-xs font-semibold text-white rounded-lg cursor-pointer"
                                 style={{ backgroundColor: theme.accentHex }}
                               >
-                                Book
+                                {isSchool ? 'Book' : 'Buy'}
                               </button>
                             </div>
                           </div>
@@ -1385,7 +1385,7 @@ export const WordPressMockup: React.FC<WordPressMockupProps> = ({
                             )}
                             <button
                               type="button"
-                              onClick={onOpenIntakeForm}
+                              onClick={() => onOpenIntakeForm()}
                               className="text-xs font-semibold cursor-pointer inline-flex items-center gap-1"
                               style={{ color: theme.accentHex }}
                             >

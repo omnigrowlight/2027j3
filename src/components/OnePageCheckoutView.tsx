@@ -554,9 +554,26 @@ export const OnePageCheckoutView: React.FC<{
         // Honor optional ?item=<id> deep-link
         try {
           const qs = window.location.hash.split('?')[1] || '';
-          const presetItemId = new URLSearchParams(qs).get('item');
+          const params = new URLSearchParams(qs);
+          const presetItemId = params.get('item');
           if (presetItemId) {
-            setCart([{ cartKey: makeCartKey(presetItemId), itemId: presetItemId, qty: 1 }]);
+            // Match by id, then by name if the website and checkout hold different ids.
+            const name = params.get('name');
+            const match =
+              (d.services ?? []).find((x) => x.id === presetItemId) ??
+              (d.services ?? []).find((x) => Boolean(name) && x.name === name) ??
+              (d.events ?? [])
+                .flatMap((ev) => (ev.types ?? []).map((t) => ({ id: `evt:${ev.id}:${t.id}` })))
+                .find((x) => x.id === presetItemId);
+            if (match) {
+              setCart([{ cartKey: makeCartKey(match.id), itemId: match.id, qty: 1 }]);
+              window.setTimeout(
+                () => document.getElementById('shop-schedule')?.scrollIntoView({ behavior: 'smooth' }),
+                400
+              );
+            } else {
+              setError('That service is not available at checkout yet. Please choose one from the list.');
+            }
           }
         } catch {
           // ignore
@@ -699,7 +716,9 @@ export const OnePageCheckoutView: React.FC<{
 
   const filteredCatalog = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return catalog.filter((item) => {
+    const order: Record<string, number> = { service: 0, bundle: 1, event: 2, membership: 3, product: 4 };
+    const servicesFirst = [...catalog].sort((a, b) => order[a.group] - order[b.group]);
+    return servicesFirst.filter((item) => {
       if (activeFilter !== 'all' && item.group !== activeFilter) return false;
       if (!q) return true;
       return [
@@ -1386,7 +1405,7 @@ export const OnePageCheckoutView: React.FC<{
     ? 'Add items to check out'
     : depositDue <= 0
     ? 'Complete order (covered by eWallet)'
-    : formatOnePageCta(resolvedConfig.ctaLabel, money(depositDue, currency));
+    : formatOnePageCta(resolvedConfig.ctaLabel, money(depositDue, currency)).replace(/\s*(and|&)\s*book$/i, '');
 
   return (
     <div className="min-h-screen bg-[#FFFFFF] text-[#0F172A] flex flex-col">
@@ -1817,7 +1836,7 @@ export const OnePageCheckoutView: React.FC<{
                       Back
                     </button>
                   )}
-                  {showCustomizerButton && (
+                  {showCustomizerButton && onSaveConfig && (
                     <button
                       type="button"
                       onClick={handleOpenCustomizer}
@@ -2200,50 +2219,21 @@ export const OnePageCheckoutView: React.FC<{
                   )}
                 </section>
 
-                {/* 3. Smart Appointment Date & Time (only when booking a service) */}
-                {showScheduleSection && (resolvedConfig.showDatePicker || resolvedConfig.timeSlots.length > 0) && (
-                  <section id="shop-schedule" className="scroll-mt-20 pt-8 border-t border-[#E5E7EB] space-y-4">
-                    <div className="flex items-center gap-2">
-                      <Calendar className="w-4 h-4 text-[#64748B]" />
-                      <h2 className="font-display text-lg font-semibold tracking-tight text-[#0F172A]">
-                        Preferred date &amp; time
-                      </h2>
-                    </div>
-
-                    {resolvedConfig.showDatePicker && (
-                      <label className="block space-y-1 max-w-xs">
-                        <span className="text-xs font-medium text-[#334155]">Date</span>
-                        <input
-                          type="date"
-                          value={preferredDate}
-                          onChange={(e) => setPreferredDate(e.target.value)}
-                          className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-white border border-[#D0D5DD] rounded-lg focus:outline-none focus:border-[#0F172A]"
-                        />
-                      </label>
-                    )}
-
-                    {resolvedConfig.timeSlots.length > 0 && (
-                      <div className="flex flex-wrap gap-2">
-                        {resolvedConfig.timeSlots.map((slot) => {
-                          const active = selectedTimeSlot === slot;
-                          return (
-                            <button
-                              key={slot}
-                              type="button"
-                              onClick={() => setSelectedTimeSlot(active ? '' : slot)}
-                              style={active ? { backgroundColor: safeAccent, borderColor: safeAccent } : undefined}
-                              className={`min-h-[40px] px-4 py-2 text-xs font-mono tabular-nums font-medium rounded-lg border cursor-pointer transition-colors ${
-                                active
-                                  ? 'text-white'
-                                  : 'bg-white text-[#0F172A] border-[#D0D5DD] hover:border-[#0F172A]'
-                              }`}
-                            >
-                              {slot}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
+                {/* 3. Times are booked on the booking form, which handles availability */}
+                {hasAppointmentInCart && (
+                  <section id="shop-schedule" className="scroll-mt-20 pt-8 border-t border-[#E5E7EB]">
+                    <p className="text-sm text-[#334155]">
+                      Choose your appointment time on the{' '}
+                      <a
+                        href={`#/intake/${encodeURIComponent(cleanSlug)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-semibold underline"
+                      >
+                        booking form
+                      </a>
+                      .
+                    </p>
                   </section>
                 )}
 

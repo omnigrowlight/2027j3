@@ -1,3 +1,4 @@
+import { registerAwards, awardError, cleanAwards } from './src/server/awards.ts';
 import { ensureEnhanceCustomer, enableDkim } from './src/server/enhanceCustomer.ts';
 import { installWordPress, WP_PLUGINS } from './src/server/enhanceWordPress.ts';
 import 'dotenv/config';
@@ -5643,6 +5644,25 @@ async function startServer() {
     res.json({ submission: { ticket } });
   });
 
+  app.post('/api/forms/:tenantId/submissions/:subId/promote', (req, res) => {
+    const c = ownSubmission(req, res);
+    if (!c) return;
+    const hit = c.hit as any;
+    const form = c.store.forms?.[c.tenant.id]?.find((f) => f.id === hit.formId) as any;
+    if (!hit.waitlisted || !form?.event || !hit.ticket || hit.status === 'Declined') return res.status(400).json({ error: 'This person is not on the waitlist.' });
+    const live = (c.store.submissions?.[c.tenant.id] ?? []).filter((s: any) => s.formId === form.id && !s.waitlisted && s.status !== 'Declined'
+      && (s.ticket?.number || !s.pendingExpiresAt || Date.parse(s.pendingExpiresAt) > Date.now()));
+    const seat = form.event.types.find((t: any) => t.id === hit.ticket.typeId);
+    if ((form.event.capacity > 0 && live.length >= form.event.capacity) || (seat?.capacity > 0 && live.filter((s) => s.ticket?.typeId === seat.id).length >= seat.capacity)) {
+      return res.status(409).json({ error: 'There is still no free place.' });
+    }
+    delete hit.waitlisted;
+    if (hit.total > 0 || form.approval) hit.pendingExpiresAt = new Date(Date.now() + (form.event.pendingHoldHours || 24) * 3_600_000).toISOString();
+    else issueTicket(c.store, c.tenant.id, c.hit);
+    saveSaasStore(c.store);
+    res.json({ ok: true });
+  });
+
   app.patch('/api/forms/:tenantId/submissions/:subId', (req, res) => {
     const c = ownSubmission(req, res);
     if (!c) return;
@@ -5712,6 +5732,7 @@ async function startServer() {
         submissionAccess,
         pipeline: f.pipeline === true,
         approval: f.approval === true,
+        ...(f.awards && typeof f.awards === 'object' ? { awards: cleanAwards(f.awards) } : {}),
         attachToBooking: f.attachToBooking === true,
         serviceIds: Array.isArray(f.serviceIds) ? f.serviceIds.map((x) => clip(x, 60)).filter(Boolean).slice(0, 50) : [],
         staffIds: Array.isArray(f.staffIds) ? f.staffIds.map((x) => clip(x, 60)).filter(Boolean).slice(0, 50) : [],
@@ -5750,6 +5771,9 @@ async function startServer() {
           postponementRule: clip(f.event.postponementRule, 260),
           payoutSchedule: f.event.payoutSchedule === 'staged' ? 'staged' : 'after_event',
           linkedPackageSlug: clip(f.event.linkedPackageSlug, 100) || undefined,
+          waitlist: (f.event as any).waitlist === true,
+          endDate: clip((f.event as any).endDate, 20) || undefined,
+          memberDiscount: (f.event as any).memberDiscount === true,
           types: (Array.isArray(f.event.types) ? f.event.types : []).slice(0, 20).map((t) => ({
             id: clip(t.id, 40).replace(/[^\w-]/g, '') || saasUid('tkt'),
             name: clip(t.name, 60) || 'Ticket',
@@ -6020,6 +6044,7 @@ async function startServer() {
   }
 
   function issueTicket(store: FormStore, tenantId: string, s: Submission) {
+    if ((s as any).waitlisted) return;
     const key = `${tenantId}:EVT`;
     const n = (store.memberSeq?.[key] ?? 0) + 1;
     store.memberSeq = { ...store.memberSeq, [key]: n };
@@ -6339,6 +6364,8 @@ async function startServer() {
     });
   });
 
+  registerAwards(app, findForm, SAAS_DATA_DIR, ownTenant, uploadDir);
+
   app.post('/api/public-form/:slug/:formId', async (req, res) => {
     res.set('Access-Control-Allow-Origin', '*');
     const c = findForm(req.params.slug, req.params.formId);
@@ -6388,11 +6415,23 @@ async function startServer() {
       answers.push({ label: 'Membership category', sensitive: false,
         value: `${plan.name} (${tenant.country === 'UG' ? 'UGX' : 'ZAR'} ${plan.fee})` });
     }
-    const seat = form.event?.types.find((t) => t.id === req.body?.ticketId);
+    let seat = form.event?.types.find((t) => t.id === req.body?.ticketId);
+    const memberNo = clip(req.body?.memberNumber, 40).toUpperCase();
+    if (seat && memberNo && (form.event as any).memberDiscount) {
+      const today = new Date().toISOString().slice(0, 10);
+      const own = normalizePhoneDigits(phone);
+      const member = ((store.workspaces[tenant.id] as any)?.clients ?? []).find((x: any) => x.membership?.memberNumber?.toUpperCase() === memberNo
+        && x.membership.status === 'active' && (!x.membership.expiresAt || x.membership.expiresAt >= today) && normalizePhoneDigits(x.phone) === own);
+      if (!member) return res.status(400).json({ error: 'No active membership matches that number and phone. Check both, or leave the number empty.' });
+      const pct = Math.min(100, Math.max(0, Number(member.membership.discountPercent) || 0));
+      seat = { ...seat, price: Math.round(seat.price * (100 - pct)) / 100 };
+      answers.push({ label: 'Member discount', sensitive: false, value: `${memberNo} (${pct}% off)` });
+    }
     if (form.event && !seat) return res.status(400).json({ error: 'Choose a ticket.' });
     const now = Date.now();
     const todayIso = new Date().toISOString().slice(0, 10);
     let pendingExpiresAt: string | undefined;
+    let waitlisted = false;
     if (seat && form.event) {
       if (seat.salesStart && todayIso < seat.salesStart) {
         return res.status(400).json({ error: `${seat.name} tickets go on sale on ${seat.salesStart}.` });
@@ -6411,13 +6450,13 @@ async function startServer() {
         return true;
       });
       const totalEventCapacity = Math.max(0, Math.floor(Number(form.event.capacity) || 0));
-      if (totalEventCapacity > 0 && activeEventSubs.length >= totalEventCapacity) {
-        return res.status(409).json({ error: `${form.title} has reached its event capacity limit.` });
-      }
-      const taken = activeEventSubs.filter((s) => s.ticket?.typeId === seat.id).length;
-      if (seat.capacity > 0 && taken >= seat.capacity) return res.status(409).json({ error: `${seat.name} is sold out.` });
+            const live = activeEventSubs.filter((s) => !(s as any).waitlisted);
+      const taken = live.filter((s) => s.ticket?.typeId === seat.id).length;
+      const full = (totalEventCapacity > 0 && live.length >= totalEventCapacity) || (seat.capacity > 0 && taken >= seat.capacity);
+      if (full && !(form.event as any).waitlist) return res.status(409).json({ error: `${seat.name} is sold out.` });
+      waitlisted = full;
       const holdHours = Math.min(72, Math.max(1, Math.floor(Number(form.event.pendingHoldHours) || 24)));
-      if ((total + (plan?.fee ?? 0) + seat.price) > 0 || form.approval) {
+      if (!waitlisted && ((total + (plan?.fee ?? 0) + seat.price) > 0 || form.approval)) {
         pendingExpiresAt = new Date(now + holdHours * 3_600_000).toISOString();
       }
       answers.push({ label: 'Ticket', sensitive: false, value: `${seat.name} (${tenant.country === 'UG' ? 'UGX' : 'ZAR'} ${seat.price})` });
@@ -6430,6 +6469,8 @@ async function startServer() {
     if (used + uploads.reduce((sum, u) => sum + u.bytes.length, 0) > 500 * 1024 * 1024) {
       return res.status(429).json({ error: 'Upload storage is full.' });
     }
+    const blocked = awardError(form, answers);
+    if (blocked) return res.status(400).json({ error: blocked });
     for (const u of uploads) {
       const file = `${saasUid('up')}.${u.kind}`;
       fs.mkdirSync(uploadDir(tenant.id), { recursive: true });
@@ -6446,6 +6487,7 @@ async function startServer() {
       total: total + (plan?.fee ?? 0) + (seat?.price ?? 0),
       status: 'New',
       requiresApproval: form.approval === true,
+      ...(waitlisted ? { waitlisted } : {}),
       ...(pendingExpiresAt ? { pendingExpiresAt } : {}),
     });
     if (form.pipeline && !form.approval) addToPipeline(store, tenant.id, saved);
@@ -6454,7 +6496,7 @@ async function startServer() {
       saved.ticket = { typeId: seat.id, type: seat.name, price: seat.price, code: crypto.randomUUID().replace(/-/g, ''),
         event: form.title, date: form.event.date, venue: form.event.venue };
       // Free tickets with no approval step are issued at once.
-      if (saved.total === 0 && !form.approval) issueTicket(store, tenant.id, saved);
+      if (!waitlisted && saved.total === 0 && !form.approval) issueTicket(store, tenant.id, saved);
     }
     saveSaasStore(store);
     // Payment is offered straight away only when nothing needs approving first.
@@ -6467,7 +6509,7 @@ async function startServer() {
           options: { id: string; label: string; url: string; group: 'web' | 'social' | 'link' }[];
         }
       | undefined;
-    if ((saved.total ?? 0) > 0 && !form.approval) {
+    if (!waitlisted && (saved.total ?? 0) > 0 && !form.approval) {
       const currency = tenant.country === 'UG' ? 'UGX' : 'ZAR';
       const wooUrl = form.payment?.woo ? await wooCheckout(tenant.id, currency, saved) : '';
       const customLink = form.payment?.link ?? '';
@@ -6541,7 +6583,7 @@ async function startServer() {
       },
       `Form "${form.title}" submitted by ${saved.name || 'Visitor'}`
     );
-    res.status(201).json({ received: true, pay, ticket: saved.ticket?.number ? saved.ticket.code : undefined });
+    res.status(201).json({ received: true, waitlisted, pay, ticket: saved.ticket?.number ? saved.ticket.code : undefined });
   });
 
   // Public website enquiry intake (called server-side by the WordPress theme form).
@@ -7379,7 +7421,7 @@ async function startServer() {
           const nowMs = Date.now();
           const isActiveEventSubmission = (s: Submission) => {
             const st = normalizeSubStatus(s.status);
-            if (st === 'Declined') return false;
+            if (st === 'Declined' || (s as any).waitlisted) return false;
             if (!s.ticket?.number && s.pendingExpiresAt) {
               const expMs = Date.parse(s.pendingExpiresAt);
               if (Number.isFinite(expMs) && expMs <= nowMs) return false;

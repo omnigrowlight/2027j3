@@ -15,7 +15,7 @@ import {
   Workflow,
 } from 'lucide-react';
 import { isModuleEnabled } from '../data/modulesConfig';
-import { getRoleDefinition } from '../data/rolesConfig';
+import { getEffectiveRoleDefinition } from '../data/rolesConfig';
 import { getSectorCopy } from '../data/sectorCopy';
 import type { OmniGrowData, StaffRoleKey, WorkspaceTab } from '../types/omnigrow';
 import { FormBuilder } from './FormBuilder';
@@ -71,7 +71,7 @@ export const ConfigWizardsView: React.FC<ConfigWizardsViewProps> = ({
   onNotify,
   tenantId,
 }) => {
-  const roleDef = getRoleDefinition(data.settings.sector, activeRole);
+  const roleDef = getEffectiveRoleDefinition(data.settings, activeRole);
   const copy = getSectorCopy(data.settings);
   const eventsModuleEnabled = isModuleEnabled(data.settings, 'reservations');
   const ticketsModuleEnabled = isModuleEnabled(data.settings, 'card_studio');
@@ -297,7 +297,7 @@ export const ConfigWizardsView: React.FC<ConfigWizardsViewProps> = ({
       <button
         key={w.key}
         type="button"
-        onClick={() => setSelected(w.key)}
+        onClick={() => (w.key === 'events' ? onNavigate('events') : setSelected(w.key))}
         className="w-full text-left px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white hover:bg-[#F7F8FA] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0F5C4D]/30"
       >
         <div className="flex items-start gap-3.5 min-w-0">
@@ -306,12 +306,12 @@ export const ConfigWizardsView: React.FC<ConfigWizardsViewProps> = ({
           </div>
           <div className="min-w-0">
             <p className="text-sm font-semibold text-[#0F172A]">{w.title}</p>
-            <p className="text-xs text-[#64748B] mt-0.5 leading-relaxed">{w.summary}</p>
+            <p className="text-xs text-[#64748B] mt-0.5 leading-relaxed">{w.key === 'events' ? 'Create events and sell tickets in Events.' : w.summary}</p>
           </div>
         </div>
         <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0 pl-12 sm:pl-0">
           <span className="text-xs font-mono tabular-nums text-[#64748B] whitespace-nowrap">
-            {readiness.statusLabel} <span aria-hidden="true">·</span> {w.durationLabel}
+            {w.key === 'events' ? '' : `${readiness.statusLabel} · ${w.durationLabel}`}
           </span>
           <span className="text-xs font-semibold text-[#0F5C4D] inline-flex items-center gap-1 whitespace-nowrap">
             Open
@@ -327,7 +327,7 @@ export const ConfigWizardsView: React.FC<ConfigWizardsViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1">
           <p className="text-xs text-[#64748B]">
-            {copy.setupMenuLabel} <span aria-hidden="true">·</span> {roleDef.label}
+            {copy.setupMenuLabel.replace(/^Events setup$/, 'Business setup')} <span aria-hidden="true">·</span> {roleDef.label}
           </p>
           <h1 className="font-display text-2xl md:text-3xl font-semibold tracking-tight text-[#0F172A]">
             Setup wizards

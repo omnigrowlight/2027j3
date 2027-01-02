@@ -125,6 +125,8 @@ export function PublicForm({
   const [planId, setPlanId] = useState('');
 
   const [ticketId, setTicketId] = useState('');
+  const [waitlisted, setWaitlisted] = useState(false);
+  const [failReason, setFailReason] = useState('');
   const [code, setCode] = useState('');
   const [pay, setPay] = useState<any>(null);
   const [payQr, setPayQr] = useState('');
@@ -258,7 +260,7 @@ export function PublicForm({
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: data.get('_name'), phone: data.get('_phone'), consent: true, answers, files, quantities: qty, planId, ticketId }),
+      body: JSON.stringify({ name: data.get('_name'), phone: data.get('_phone'), consent: true, answers, files, quantities: qty, planId, ticketId, memberNumber: data.get('_member') }),
     }).catch(() => null);
     const out = await res?.json().catch(() => null);
     if (res?.ok) {
@@ -269,6 +271,8 @@ export function PublicForm({
     }
     if (res?.ok && out?.ticket) setCode(out.ticket);
     if (res?.ok && out?.pay) setPay(out.pay);
+    setWaitlisted(Boolean(out?.waitlisted));
+    setFailReason(res?.ok ? '' : String(out?.error || ''));
     setState(res?.ok ? 'sent' : res?.status === 409 ? 'soldout' : 'failed');
   };
 
@@ -296,7 +300,7 @@ export function PublicForm({
             </button>
           </div>
         )}
-        {state === 'sent' && <p role="status">Your reply was sent.{code && <> <a className="underline" href={`#/ticket/${code}`} target="_blank" rel="noreferrer">Open your ticket</a></>}</p>}
+        {state === 'sent' && <p role="status">{waitlisted ? 'This ticket is full. You are on the waitlist, and the organiser will contact you if a place opens.' : 'Your reply was sent.'}{code && <> <a className="underline" href={`#/ticket/${code}`} target="_blank" rel="noreferrer">Open your ticket</a></>}</p>}
         {state === 'sent' && pay && (
           <div className="space-y-3 text-center">
             <p className="text-lg font-semibold">Amount to pay: {pay.amount}</p>
@@ -388,8 +392,8 @@ export function PublicForm({
         )}
         {info && state !== 'sent' && (
           <form ref={formRef} key={formResetKey} onSubmit={send} className="space-y-3 font-semibold">
-            <label className="block">Full name<input className={box} name="_name" autoComplete="name" defaultValue={typeof draftData?.name === 'string' && draftData.name ? draftData.name : effectivePrefill.name} required /></label>
-            <label className="block">WhatsApp number<input className={box} name="_phone" type="tel" minLength={7} defaultValue={typeof draftData?.phone === 'string' && draftData.phone ? draftData.phone : effectivePrefill.phone} required /></label>
+            <label className="block">{(info.form as any).awards ? 'Your name' : 'Full name'}<input className={box} name="_name" autoComplete="name" defaultValue={typeof draftData?.name === 'string' && draftData.name ? draftData.name : effectivePrefill.name} required /></label>
+            <label className="block">{(info.form as any).awards ? 'Phone number (yours, or a parent\u2019s or teacher\u2019s)' : 'WhatsApp number'}<input className={box} name="_phone" type="tel" minLength={7} defaultValue={typeof draftData?.phone === 'string' && draftData.phone ? draftData.phone : effectivePrefill.phone} required /></label>
             {info.form.fields.map((f: any) => {
               const defVal = typeof draftAnswers[f.id] === 'string' && draftAnswers[f.id] ? draftAnswers[f.id] : getFieldDefault(f);
               const defChecked = /^(yes|true|1|checked)$/i.test(defVal);
@@ -424,12 +428,17 @@ export function PublicForm({
             )}
             {info.form.event && (
               <div className="space-y-1.5">
-                <label className="block">{info.form.event.date} {info.form.event.venue}
+                <label className="block">{info.form.event.date}{info.form.event.endDate ? ` to ${info.form.event.endDate}` : ''} {info.form.event.venue}
                   <select className={box} aria-label="Ticket" required value={ticketId} onChange={(e) => setTicketId(e.target.value)}>
                     <option value="">Choose a ticket</option>
                     {info.form.event.types.map((t: any) => <option key={t.id} value={t.id}>{t.name}, {t.price ? `${info.currency} ${t.price}` : 'free'}</option>)}
                   </select>
                 </label>
+                {info.form.event.memberDiscount && (
+                  <label className="block">Member number, for your discount (optional)
+                    <input className={box} name="_member" placeholder="e.g. AIDO-000001" />
+                  </label>
+                )}
                 <div className="flex flex-wrap gap-3 text-xs font-normal text-[#0F5C4D]">
                   {info.form.event.linkedPackageSlug && (
                     <a href={`#/package/${encodeURIComponent(info.form.event.linkedPackageSlug)}`} className="underline">
@@ -453,7 +462,7 @@ export function PublicForm({
             ))}
             {items.length > 0 && <p>Total: {info.currency} {total.toFixed(2)}. No payment is taken on this form.</p>}
             <label className="flex gap-2 font-normal"><input type="checkbox" required />I consent to {info.business} storing these details under POPIA.</label>
-            {state === 'failed' && <p role="alert">Your reply was not sent. Files must be PDF, JPG or PNG, under 5 MB, two at most.</p>}
+            {state === 'failed' && <p role="alert">{failReason || 'Your reply was not sent. Files must be PDF, JPG or PNG, under 5 MB, two at most.'}</p>}
             <div className="flex flex-col sm:flex-row gap-2">
               <button className="flex-1 py-2.5 rounded-lg bg-[#0F5C4D] text-white cursor-pointer disabled:opacity-60" disabled={!!preview || state === 'sending'}>
                 {state === 'sending' ? 'Sending…' : 'Send'}
